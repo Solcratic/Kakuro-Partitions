@@ -5,7 +5,7 @@ distinct digits from 1 to 9 that add up to a clue n.
 
 **How many ways are there to do it, and how are the different answers related?**
 
-👉 **Try the interactive applet:** [https://YOUR-USERNAME.github.io/kakuro-partitions/]
+👉 **Try the interactive applet:** [https://solcratic.github.io/Kakuro-Partitions/]
 
 ## The question
 

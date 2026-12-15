@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kakuro partitions explorer</title>
+<style>
+:root{--bg:#ffffff;--fg:#1f1f1f;--muted:#6b6b6b;--line:#c9c9c9;--faint:#e6e6e6;--panel:#f5f5f4;--accent:#185FA5;--accentbg:#E6F1FB;--hot:#D85A30;--hotbg:#FAECE7;--hottext:#712B13;--ok:#0F6E56;--okbg:#E1F5EE;--cell:#9FE1CB}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1b1b;--fg:#ececec;--muted:#a0a0a0;--line:#555;--faint:#333;--panel:#252525;--accent:#85B7EB;--accentbg:#0C447C;--hot:#F0997B;--hotbg:#4A1B0C;--hottext:#FAECE7;--ok:#5DCAA5;--okbg:#04342C;--cell:#1D9E75}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg);line-height:1.5}
+header{padding:14px 20px 0}
+h1{font-size:20px;font-weight:600;margin:0 0 4px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 10px}
+nav{display:flex;gap:4px;flex-wrap:wrap;padding:0 20px;border-bottom:1px solid var(--line)}
+nav button{border:none;background:none;color:var(--muted);padding:10px 14px;font-size:15px;cursor:pointer;border-bottom:2px solid transparent}
+nav button.on{color:var(--fg);border-bottom-color:var(--accent)}
+main{padding:16px 20px 40px;max-width:1300px}
+.controls{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;margin-bottom:12px}
+.controls label{font-size:14px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.controls input[type=range]{width:150px}
+.controls output{font-weight:600;color:var(--fg);min-width:22px;display:inline-block}
+.controls input[type=number]{width:56px;padding:3px 5px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px}
+button.act{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
+button.act:hover{border-color:var(--muted)}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px}
+.stat{background:var(--panel);border-radius:8px;padding:8px 14px;min-width:110px}
+.stat .l{font-size:12px;color:var(--muted)}
+.stat .v{font-size:20px;font-weight:600}
+.row{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.fig{flex:1 1 640px;min-width:300px;border:1px solid var(--faint);border-radius:10px;padding:8px;overflow:auto}
+.side{flex:0 1 330px;min-width:260px}
+.side h3{font-size:15px;margin:4px 0 6px}
+.note{font-size:13px;color:var(--muted)}
+pre{background:var(--panel);border-radius:8px;padding:10px;font-size:12.5px;max-height:360px;overflow:auto;white-space:pre-wrap}
+table{border-collapse:collapse;font-size:13px;margin:6px 0 18px}
+th,td{border:1px solid var(--line);padding:3px 7px;text-align:center;white-space:nowrap}
+.tw{overflow-x:auto;max-width:100%}
+th{background:var(--panel);font-weight:600}
+td.hl{background:var(--hotbg);color:var(--hottext);font-weight:600}
+.view{display:none}.view.on{display:block}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:6px 0}
+.sw{display:inline-block;width:18px;height:0;border-top:2px solid;vertical-align:middle;margin-right:5px}
+</style>
+</head>
+<body>
+<header>
+<h1>Kakuro partitions explorer</h1>
+<p class="sub">k distinct digits from 1..N summing to n. Young's lattice, the Kakuro lattice L(k, N&minus;k), the transfer graph T<sub>k</sub>(n), and data tables.</p>
+</header>
+<nav id="tabs">
+<button data-v="transfer" class="on">Transfer graph T<sub>k</sub>(n)</button>
+<button data-v="lattice">Kakuro lattice</button>
+<button data-v="lemon">3D lemon M(N)</button>
+<button data-v="young">Young's lattice</button>
+<button data-v="data">Data tables</button>
+</nav>
+<main>
+
+<div class="controls" id="shared">
+<label>Digits up to N <input type="range" id="N" min="3" max="12" step="1" value="9"><output id="No">9</output></label>
+<label>Cells k <input type="range" id="k" min="1" max="8" step="1" value="3"><output id="ko">3</output></label>
+<label>Clue n <input type="range" id="n" min="6" max="24" step="1" value="13"><output id="no">13</output></label>
+</div>
+
+<!-- ============ TRANSFER GRAPH ============ -->
+<section class="view on" id="v-transfer">
+<div class="controls">
+<label><input type="checkbox" id="tLattice" checked> Show background lattice (k = 3)</label>
+<label><input type="checkbox" id="tMoves"> Label edges with moves</label>
+<label><input type="checkbox" id="tTuple" checked> Write answers as (1,3,8)</label>
+<label><input type="checkbox" id="tPhi"> Show &phi;(A) partitions</label>
+<button class="act" id="tRelax">Re-run layout</button>
+<button class="act" data-export="tSvg">Save SVG</button>
+</div>
+<div class="stats">
+<div class="stat"><div class="l">Vertices V = P<sub>k</sub>(n)</div><div class="v" id="tV"></div></div>
+<div class="stat"><div class="l">Edges E</div><div class="v" id="tE"></div></div>
+<div class="stat"><div class="l">Faces F</div><div class="v" id="tF"></div></div>
+<div class="stat"><div class="l">Connected</div><div class="v" id="tC"></div></div>
+</div>
+<div class="row">
+<div class="fig"><svg id="tSvg" xmlns="http://www.w3.org/2000/svg" width="100%"></svg></div>
+<div class="side">
+<h3>How it's drawn</h3>
+<p class="note" id="tHow"></p>
+<h3>Edges (copyable)</h3>
+<pre id="tList"></pre>
+</div>
+</div>
+</section>
+
+<!-- ============ KAKURO LATTICE ============ -->
+<section class="view" id="v-lattice">
+<div class="controls">
+<label><input type="checkbox" id="lCurves" checked> Show transfer edges at level n</label>
+<label><input type="checkbox" id="lPhi"> Label nodes by &phi;(A)</label>
+<button class="act" data-export="lSvg">Save SVG</button>
+</div>
+<div class="legend">
+<span><span class="sw" style="border-color:var(--line)"></span>cover: raise one digit by 1 (= add one box)</span>
+<span><span class="sw" style="border-color:var(--hot);border-top-style:dashed"></span>transfer edge at the chosen n</span>
+<span><span class="sw" style="border-color:var(--ok)"></span>covers of the clicked answer</span>
+</div>
+<div class="row">
+<div class="fig"><svg id="lSvg" xmlns="http://www.w3.org/2000/svg" width="100%"></svg></div>
+<div class="side">
+<h3>Clicked answer</h3>
+<div id="lInfo" class="note">Click any node.</div>
+<h3 style="margin-top:14px">Level sizes</h3>
+<svg id="lBars" xmlns="http://www.w3.org/2000/svg" width="100%"></svg>
+<p class="note" id="lSizes"></p>
+</div>
+</div>
+</section>
+
+<!-- ============ LEMON ============ -->
+<section class="view" id="v-lemon">
+<div class="controls">
+<label><input type="checkbox" id="mR" checked> Edges: raise a digit</label>
+<label><input type="checkbox" id="mA" checked> Edges: add a new digit 1</label>
+<button class="act" id="mSpin">Auto-rotate</button>
+<button class="act" id="mPng">Save PNG</button>
+</div>
+<div class="controls">
+<label>Slice at sum <input type="range" id="mS" min="-1" max="45" step="1" value="-1"><output id="mSo">off</output></label>
+</div>
+<div class="stats">
+<div class="stat"><div class="l">All subsets</div><div class="v" id="mAll"></div></div>
+<div class="stat"><div class="l">Sets at this sum</div><div class="v" id="mV">-</div></div>
+<div class="stat"><div class="l">Level-graph edges</div><div class="v" id="mE">-</div></div>
+<div class="stat"><div class="l">Edges across k</div><div class="v" id="mX">-</div></div>
+<div class="stat"><div class="l">Connected</div><div class="v" id="mC">-</div></div>
+</div>
+<div class="row">
+<div class="fig"><canvas id="mCv" style="width:100%;height:560px;display:block;touch-action:none;cursor:grab"></canvas>
+<div class="legend"><span>k = 0</span><span id="mGrad" style="display:inline-block;width:140px;height:8px;border-radius:4px;align-self:center"></span><span>k = N</span><span><span class="sw" style="border-color:rgba(128,128,128,.8)"></span>raise a digit</span><span><span class="sw" style="border-color:rgb(29,158,117)"></span>add a new digit 1</span></div>
+<p class="note" id="mHover">Drag to rotate. Height = sum n, left to right = number of digits k. Hover a dot to name it.</p></div>
+<div class="side">
+<h3>What this is</h3>
+<p class="note">All 2<sup>N</sup> digit sets at once: Stanley's lattice M(N). Every edge raises the sum by exactly 1, so the levels are the sums 0 to N(N+1)/2, and the level sizes are the coefficients of (1+q)(1+q<sup>2</sup>)&middot;&middot;&middot;(1+q<sup>N</sup>). Each vertical layer is one Kakuro lattice L(k, N&minus;k).</p>
+<p class="note">With a slice on, the panel lists its level graph: two sets are joined when they share a set one level up. Edges across k pair a set with one that has one more digit, for example {5} and {1,4} (both under {1,5}).</p>
+<h3>Slice edges (copyable)</h3>
+<pre id="mList">Turn on a slice.</pre>
+</div>
+</div>
+</section>
+
+<!-- ============ YOUNG'S LATTICE ============ -->
+<section class="view" id="v-young">
+<div class="controls">
+<label>Top level <input type="range" id="yTop" min="2" max="7" step="1" value="5"><output id="yTopo">5</output></label>
+<label>Box rows a <input type="number" id="yA" min="0" max="7" value="0"></label>
+<label>columns b <input type="number" id="yB" min="0" max="7" value="0"></label>
+<button class="act" id="yKak">Use box k &times; (N&minus;k)</button>
+<button class="act" data-export="ySvg">Save SVG</button>
+</div>
+<p class="note" id="yCap"></p>
+<div class="fig"><svg id="ySvg" xmlns="http://www.w3.org/2000/svg" width="100%"></svg></div>
+</section>
+
+<!-- ============ DATA ============ -->
+<section class="view" id="v-data">
+<div class="controls"><button class="act" id="dCsv">Copy all tables as CSV</button><span class="note" id="dMsg"></span></div>
+<h3>P<sub>k</sub>(n): answers to clue n in k cells (digits 1..N)</h3>
+<div id="dP" class="tw"></div>
+<h3>Transfer graphs T<sub>k</sub>(n): edges E (red cell = disconnected)</h3>
+<div id="dE" class="tw"></div>
+<h3>T<sub>3</sub>(n): V, E, F with V &minus; E + F = 2</h3>
+<div id="dVEF" class="tw"></div>
+<h3>Largest level (Sperner bound) and level-graph check</h3>
+<div id="dS" class="tw"></div>
+</section>
+</main>
+
+<script>
+"use strict";
+const S={N:9,k:3,n:13,view:'transfer',sel:null,seed:1};
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+function C(){return{fg:css('--fg'),muted:css('--muted'),line:css('--line'),faint:css('--faint'),bg:css('--bg'),panel:css('--panel'),accent:css('--accent'),accentbg:css('--accentbg'),hot:css('--hot'),hotbg:css('--hotbg'),hottext:css('--hottext'),ok:css('--ok'),okbg:css('--okbg'),cell:css('--cell')};}
+function el(parent,tag,attrs,text){const e=document.createElementNS(NS,tag);for(const a in attrs)e.setAttribute(a,attrs[a]);if(text!==undefined)e.textContent=text;parent.appendChild(e);return e;}
+function clear(svg){while(svg.firstChild)svg.removeChild(svg.firstChild);}
+
+/* ---------- combinatorics ---------- */
+function combos(N,k,s=1){if(k===0)return[[]];const r=[];for(let d=s;d<=N-k+1;d++)for(const c of combos(N,k-1,d+1))r.push([d,...c]);return r;}
+const sum=t=>t.reduce((a,b)=>a+b,0);
+const key=t=>t.join(',');
+const mk=k=>k*(k+1)/2, Mk=(N,k)=>k*(2*N+1-k)/2;
+function valid(t,N){for(let i=0;i<t.length;i++){if(t[i]<1||t[i]>N)return false;if(i&&t[i]<=t[i-1])return false;}return true;}
+function ups(t,N){const r=[];for(let i=0;i<t.length;i++){const u=t.slice();u[i]++;if(valid(u,N))r.push(u);}return r;}
+function downs(t,N){const r=[];for(let i=0;i<t.length;i++){const u=t.slice();u[i]--;if(valid(u,N))r.push(u);}return r;}
+function phi(t){return t.map((x,i)=>x-(i+1)).reverse();}
+function levelSets(N,k,n){return combos(N,k).filter(t=>sum(t)===n);}
+function transferEdges(nodes,N){
+  const idx=new Map(nodes.map((t,i)=>[key(t),i])),E=[];
+  nodes.forEach((a,ia)=>{for(let i=0;i<a.length;i++)for(let j=0;j<a.length;j++){if(i===j)continue;const b=a.slice();b[i]++;b[j]--;if(!valid(b,N))continue;const ib=idx.get(key(b));if(ib!==undefined&&ia<ib){const mv=a.map((_,q)=>q===i?1:q===j?-1:0);E.push([ia,ib,mv]);}}});
+  return E;
+}
+function components(n,E){const p=[...Array(n).keys()];const f=x=>p[x]===x?x:(p[x]=f(p[x]));E.forEach(([a,b])=>{p[f(a)]=f(b);});return new Set([...Array(n).keys()].map(f)).size;}
+function fmt(t){return $('tTuple').checked?'('+t.join(',')+')':t.join('');}
+
+/* ---------- export ---------- */
+document.querySelectorAll('[data-export]').forEach(b=>b.addEventListener('click',()=>{
+  const svg=$(b.dataset.export);const clone=svg.cloneNode(true);clone.setAttribute('xmlns',NS);
+  const bg=document.createElementNS(NS,'rect');const vb=svg.getAttribute('viewBox').split(' ');
+  bg.setAttribute('x',vb[0]);bg.setAttribute('y',vb[1]);bg.setAttribute('width',vb[2]);bg.setAttribute('height',vb[3]);bg.setAttribute('fill',C().bg);clone.insertBefore(bg,clone.firstChild);
+  const blob=new Blob([new XMLSerializer().serializeToString(clone)],{type:'image/svg+xml'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download=`kakuro_${b.dataset.export}_N${S.N}_k${S.k}_n${S.n}.svg`;a.click();
+}));
+
+/* ---------- transfer graph ---------- */
+function layoutTransfer(nodes,E,k){
+  const pos=[];
+  if(k===1){nodes.forEach((t,i)=>pos.push([0,0]));return{pos,how:'One answer only: a single digit.'};}
+  if(k===2){nodes.forEach((t,i)=>pos.push([0,i*60]));return{pos,how:'k = 2: the pairs (1, n&minus;1), (2, n&minus;2), ... line up, and each move changes x<sub>1</sub> by &plusmn;1, so T<sub>2</sub>(n) is a path.'};}
+  const ang=[];for(let i=0;i<k;i++)ang.push(Math.PI/2+2*Math.PI*i/k+(k%2===0?0.35*i/k:0));
+  const proj=t=>{let x=0,y=0;t.forEach((v,i)=>{x+=v*Math.cos(ang[i]);y-=v*Math.sin(ang[i]);});return[x*80,y*80];};
+  nodes.forEach(t=>pos.push(proj(t)));
+  if(k===3)return{pos,how:'k = 3: each answer (x<sub>1</sub>,x<sub>2</sub>,x<sub>3</sub>) is a point of the plane x<sub>1</sub>+x<sub>2</sub>+x<sub>3</sub> = n. The six moves e<sub>i</sub>&minus;e<sub>j</sub> are the six directions of a triangular lattice (grey). Increasing triples fill one wedge, so the drawing has no crossings.'};
+  let rnd=S.seed;const R=()=>{rnd=(rnd*16807)%2147483647;return rnd/2147483647-0.5;};
+  pos.forEach(p=>{p[0]+=R()*8;p[1]+=R()*8;});
+  const L=120,V=pos.length;
+  for(let it=0;it<600;it++){
+    const F=pos.map(()=>[0,0]);
+    for(let a=0;a<V;a++)for(let b=a+1;b<V;b++){let dx=pos[a][0]-pos[b][0],dy=pos[a][1]-pos[b][1];let d2=dx*dx+dy*dy+0.01,d=Math.sqrt(d2);const f=L*L/d2*0.9;F[a][0]+=dx/d*f;F[a][1]+=dy/d*f;F[b][0]-=dx/d*f;F[b][1]-=dy/d*f;}
+    E.forEach(([a,b])=>{let dx=pos[b][0]-pos[a][0],dy=pos[b][1]-pos[a][1],d=Math.sqrt(dx*dx+dy*dy)+0.01;const f=(d-L)*0.08;F[a][0]+=dx/d*f;F[a][1]+=dy/d*f;F[b][0]-=dx/d*f;F[b][1]-=dy/d*f;});
+    const t=Math.max(0.5,8*(1-it/600));
+    pos.forEach((p,i)=>{const m=Math.hypot(F[i][0],F[i][1])||1;p[0]+=F[i][0]/m*Math.min(m,t);p[1]+=F[i][1]/m*Math.min(m,t);});
+  }
+  return{pos,how:'k &ge; 4: answers live in a '+(k-1)+'-dimensional lattice, so there is no flat picture like k = 3. This is a spring layout (press "Re-run layout" for another). Crossings in one drawing do not prove non-planarity; use kakuro_tools.py to test planarity.'};
+}
+function drawTransfer(){
+  const {N,k,n}=S,c=C(),svg=$('tSvg');clear(svg);
+  const nodes=levelSets(N,k,n),E=transferEdges(nodes,N),V=nodes.length,comp=components(V,E);
+  $('tV').textContent=V;$('tE').textContent=E.length;$('tC').textContent=V?(comp===1?'yes':'no ('+comp+' parts)'):'-';
+  $('tF').textContent=(k<=3&&V)?(E.length-V+1+comp):'n/a';
+  const {pos,how}=layoutTransfer(nodes,E,k);$('tHow').innerHTML=how+(k<=3?' Faces F = E &minus; V + 1 + (number of parts), Euler\'s formula, counting the outer face.':' F is only defined for a planar drawing.');
+  const g=el(svg,'g',{});
+  if(k===3&&$('tLattice').checked){
+    const ang=[0,1,2].map(i=>Math.PI/2+2*Math.PI*i/3);
+    const proj=t=>{let x=0,y=0;t.forEach((v,i)=>{x+=v*Math.cos(ang[i]);y-=v*Math.sin(ang[i]);});return[x*80,y*80];};
+    const all=[];for(let a=1;a<=N;a++)for(let b=1;b<=N;b++){const cc=n-a-b;if(cc>=1&&cc<=N)all.push([a,b,cc]);}
+    const set=new Set(all.map(key));
+    all.forEach(t=>{const p=proj(t);for(const [i,j] of [[0,1],[1,2],[0,2]]){const u=t.slice();u[i]++;u[j]--;if(set.has(key(u))){const q=proj(u);el(g,'line',{x1:p[0],y1:p[1],x2:q[0],y2:q[1],stroke:c.faint,'stroke-width':1});}}});
+    all.forEach(t=>{const p=proj(t);el(g,'circle',{cx:p[0],cy:p[1],r:2.2,fill:c.line});});
+  }
+  E.forEach(([a,b,mv])=>{const p=pos[a],q=pos[b];el(g,'line',{x1:p[0],y1:p[1],x2:q[0],y2:q[1],stroke:c.accent,'stroke-width':2.2});
+    if($('tMoves').checked){const mx=(p[0]+q[0])/2,my=(p[1]+q[1])/2;const lab='('+mv.join(',')+')';const w=lab.length*6.2+6;el(g,'rect',{x:mx-w/2,y:my-8,width:w,height:16,rx:3,fill:c.bg});el(g,'text',{x:mx,y:my+4,'text-anchor':'middle','font-size':11,fill:c.muted,'font-family':'system-ui,sans-serif'},lab);}});
+  nodes.forEach((t,i)=>{const p=pos[i],lab=fmt(t),w=Math.max(28,lab.length*7.4+10);
+    el(g,'rect',{x:p[0]-w/2,y:p[1]-12,width:w,height:24,rx:12,fill:c.bg,stroke:c.accent,'stroke-width':1.6});
+    el(g,'text',{x:p[0],y:p[1]+4.5,'text-anchor':'middle','font-size':13,fill:c.fg,'font-family':'system-ui,sans-serif'},lab);
+    if($('tPhi').checked)el(g,'text',{x:p[0],y:p[1]+26,'text-anchor':'middle','font-size':11,fill:c.muted,'font-family':'system-ui,sans-serif'},'('+phi(t).join(',')+')');});
+  const xs=pos.map(q=>q[0]),ys=pos.map(q=>q[1]);const bb={x:Math.min(...xs)-45,y:Math.min(...ys)-30,width:Math.max(...xs)-Math.min(...xs)+90,height:Math.max(...ys)-Math.min(...ys)+60};const pad=k===3&&$('tLattice').checked?50:20;
+  const w=Math.max(bb.width+2*pad,300),h=Math.max(bb.height+2*pad,120);
+  svg.setAttribute('viewBox',`${bb.x-pad} ${bb.y-pad} ${w} ${h}`);svg.setAttribute('height',Math.min(Math.max(h,160),760));
+  $('tList').textContent=`T_${k}(${n}), digits 1..${N}: V=${V}, E=${E.length}\n`+(E.length?E.map(([a,b,mv])=>`${fmt(nodes[a])} -- ${fmt(nodes[b])}   move (${mv.join(',')})`).join('\n'):'(no edges)')+(V?'\n\nVertices: '+nodes.map(fmt).join(', '):'');
+}
+
+/* ---------- Kakuro lattice ---------- */
+function buildLattice(N,k){
+  const lo=mk(k),hi=Mk(N,k),L=[];for(let s=lo;s<=hi;s++)L.push([]);
+  combos(N,k).forEach(t=>L[sum(t)-lo].push(t));
+  L.forEach(r=>r.sort((a,b)=>key(a)<key(b)?-1:1));
+  const idx=new Map();L[0].forEach((t,i)=>idx.set(key(t),i));
+  for(let l=1;l<L.length;l++){const bc=new Map();L[l].forEach(t=>{const ds=downs(t,N).map(d=>idx.get(key(d)));bc.set(key(t),ds.reduce((a,b)=>a+b,0)/ds.length);});
+    L[l].sort((a,b)=>bc.get(key(a))-bc.get(key(b))||(key(a)<key(b)?-1:1));L[l].forEach((t,i)=>idx.set(key(t),i));}
+  return{L,lo,hi};
+}
+function drawLattice(){
+  const {N,k,n}=S,c=C(),svg=$('lSvg');clear(svg);
+  const {L,lo,hi}=buildLattice(N,k),usePhi=$('lPhi').checked;
+  const maxRow=Math.max(...L.map(r=>r.length)),labW=Math.max(k*8+12,usePhi?k*14:0),dx=Math.max(labW+8,38),rowH=34,W=Math.max(600,maxRow*dx+140),left=70;
+  const H=L.length*rowH+30,pos=new Map();
+  L.forEach((row,l)=>row.forEach((t,i)=>pos.set(key(t),{x:left+(W-left-20)*(i+1)/(row.length+1),y:20+(L.length-1-l)*rowH+10,t})));
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('height',Math.min(H,900));
+  L.forEach((row,l)=>el(svg,'text',{x:8,y:20+(L.length-1-l)*rowH+14,'font-size':11,fill:lo+l===n?c.hot:c.muted,'font-family':'system-ui,sans-serif'},'n='+(lo+l)));
+  const sel=S.sel&&pos.has(S.sel)?pos.get(S.sel).t:null,selUp=new Set(sel?ups(sel,N).map(key):[]),selDn=new Set(sel?downs(sel,N).map(key):[]);
+  for(const a of pos.values())for(const u of ups(a.t,N)){const b=pos.get(key(u));const on=sel&&((key(a.t)===S.sel&&selUp.has(key(u)))||(key(u)===S.sel&&selDn.has(key(a.t))));
+    el(svg,'line',{x1:a.x,y1:a.y,x2:b.x,y2:b.y,stroke:on?c.ok:c.line,'stroke-width':on?2.4:0.8});}
+  if($('lCurves').checked&&n>=lo&&n<=hi){const lvl=L[n-lo];const us=lvl.map(t=>new Set(ups(t,N).map(key)));
+    for(let i=0;i<lvl.length;i++)for(let j=i+1;j<lvl.length;j++)if([...us[i]].some(x=>us[j].has(x))){const a=pos.get(key(lvl[i])),b=pos.get(key(lvl[j]));const d=Math.abs(b.x-a.x);
+      el(svg,'path',{d:`M${a.x} ${a.y} Q${(a.x+b.x)/2} ${a.y-10-d*0.3} ${b.x} ${b.y}`,fill:'none',stroke:c.hot,'stroke-width':1.8,'stroke-dasharray':'5 3'});}}
+  for(const a of pos.values()){const s=sum(a.t),isN=s===n,isSel=key(a.t)===S.sel,lab=usePhi?'('+phi(a.t).join(',')+')':a.t.join(''),w=lab.length*7+10;
+    const g=el(svg,'g',{style:'cursor:pointer'});g.addEventListener('click',()=>{S.sel=key(a.t);drawLattice();});
+    el(g,'rect',{x:a.x-w/2,y:a.y-10,width:w,height:20,rx:5,fill:isSel?c.okbg:isN?c.hotbg:c.bg,stroke:isSel?c.ok:isN?c.hot:c.line,'stroke-width':isSel?2:1});
+    el(g,'text',{x:a.x,y:a.y+4,'text-anchor':'middle','font-size':12,fill:isN?c.hottext:c.fg,'font-family':'system-ui,sans-serif'},lab);}
+  // bars
+  const bars=$('lBars');clear(bars);const bw=300,bh=110,mx=Math.max(...L.map(r=>r.length)),w1=bw/L.length;bars.setAttribute('viewBox',`0 0 ${bw} ${bh+18}`);
+  L.forEach((r,l)=>{const h=r.length/mx*bh;el(bars,'rect',{x:l*w1+1,y:bh-h,width:Math.max(w1-2,1),height:h,fill:lo+l===n?c.hot:c.accent,rx:1.5});});
+  el(bars,'text',{x:0,y:bh+14,'font-size':11,fill:c.muted,'font-family':'system-ui,sans-serif'},'n='+lo);el(bars,'text',{x:bw,y:bh+14,'text-anchor':'end','font-size':11,fill:c.muted,'font-family':'system-ui,sans-serif'},'n='+hi);
+  $('lSizes').innerHTML=`L(${k}, ${N-k}): ${L.reduce((a,r)=>a+r.length,0)} answers. Sizes: ${L.map(r=>r.length).join(', ')}. Largest level = ${mx} (Sperner bound).`;
+  // info
+  if(sel){const s=sum(sel),p=phi(sel),lvl=L[s-lo],us=new Set(ups(sel,N).map(key));
+    const nb=lvl.filter(t=>key(t)!==key(sel)&&ups(t,N).some(u=>us.has(key(u))));
+    $('lInfo').innerHTML=`<b>{${sel.join(', ')}}</b>, sum ${s}, rank ${s-lo}<br>&phi;(A) = (${p.join(', ')}): a partition of ${sum(p)}<div id="lYd"></div>Up (raise a digit): ${ups(sel,N).map(t=>t.join('')).join(', ')||'none'}<br>Down: ${downs(sel,N).map(t=>t.join('')).join(', ')||'none'}<br>Transfer neighbours at n=${s}: ${nb.map(t=>t.join('')).join(', ')||'none'}`;
+    const yd=document.createElementNS(NS,'svg');yd.setAttribute('width','140');const cs=12;yd.setAttribute('height',String(k*cs+8));$('lYd').appendChild(yd);
+    el(yd,'rect',{x:1,y:1,width:(N-k)*cs,height:k*cs,fill:'none',stroke:c.line,'stroke-dasharray':'3 2'});
+    p.forEach((len,r)=>{for(let j=0;j<len;j++)el(yd,'rect',{x:1+j*cs,y:1+r*cs,width:cs,height:cs,fill:c.cell,stroke:c.ok,'stroke-width':0.8});});}
+}
+
+/* ---------- Young's lattice ---------- */
+function parts(n,m){if(n===0)return[[]];const r=[];for(let p=Math.min(n,m);p>=1;p--)for(const q of parts(n-p,p))r.push([p,...q]);return r;}
+function drawYoung(){
+  const c=C(),svg=$('ySvg');clear(svg);const top=+$('yTop').value,A=+$('yA').value,B=+$('yB').value,cs=8;
+  const levels=[];for(let n=0;n<=top;n++)levels.push(parts(n,n));
+  const maxRow=Math.max(...levels.map(r=>r.length)),dx=Math.max(64,top*cs+18),W=Math.max(640,maxRow*dx+80),rowH=Math.max(70,top*cs+30),H=(top+1)*rowH+20;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('height',Math.min(H,900));
+  const fits=p=>A===0||B===0||(p.length<=A&&(p[0]||0)<=B);
+  const pos=new Map();levels.forEach((L,n)=>L.forEach((p,i)=>pos.set(p.join(',')||'0',{x:60+(W-80)*(i+1)/(L.length+1),y:20+(top-n)*rowH+rowH/2,p})));
+  const half=p=>(p.length?p.length*cs:6)/2;let count=0;
+  for(const a of pos.values()){const p=a.p;for(let i=0;i<=p.length;i++){const q=p.slice();if(i===p.length)q.push(1);else q[i]++;if(i>0&&q[i]>q[i-1])continue;const b=pos.get(q.join(','));if(!b)continue;const on=fits(p)&&fits(q)&&A&&B;
+    el(svg,'line',{x1:a.x,y1:a.y-half(p)-3,x2:b.x,y2:b.y+half(q)+3,stroke:on?c.ok:c.line,'stroke-width':on?1.8:0.8,opacity:(fits(p)&&fits(q))?1:0.3});}}
+  for(const a of pos.values()){const p=a.p,f=fits(p);if(f)count++;const g=el(svg,'g',{opacity:f?1:0.25});
+    if(!p.length){el(g,'circle',{cx:a.x,cy:a.y,r:4,fill:c.muted});continue;}
+    const w=p[0]*cs,h=p.length*cs,x0=a.x-w/2,y0=a.y-h/2;p.forEach((len,r)=>{for(let j=0;j<len;j++)el(g,'rect',{x:x0+j*cs,y:y0+r*cs,width:cs,height:cs,fill:f&&A&&B?c.cell:c.panel,stroke:f&&A&&B?c.ok:c.muted,'stroke-width':0.7});});}
+  levels.forEach((L,n)=>el(svg,'text',{x:6,y:20+(top-n)*rowH+rowH/2+4,'font-size':12,fill:c.muted,'font-family':'system-ui,sans-serif'},'|λ|='+n));
+  $('yCap').textContent=(A&&B)?`Highlighted: partitions that fit in a ${A} × ${B} box, up to level ${top} (${count} shown; the full box L(${A},${B}) has its top at level ${A*B}). Each line adds one box.`:`Partitions of 0 to ${top} (level sizes ${levels.map(l=>l.length).join(', ')}). The dot is the empty partition; each line adds one box. Set a box size to highlight L(a, b).`;
+}
+
+/* ---------- data ---------- */
+let CSV='';
+function drawData(){
+  const {N}=S;let csv=`P_k(n) for N=${N}\n`;
+  const maxS=N*(N+1)/2;
+  let h='<table><tr><th>k \\ n</th>';for(let n=0;n<=maxS;n++)h+=`<th>${n}</th>`;h+='</tr>';
+  const P=[];for(let k=0;k<=N;k++){P[k]=Array(maxS+1).fill(0);combos(N,k).forEach(t=>P[k][sum(t)]++);}
+  csv+='k,'+[...Array(maxS+1).keys()].join(',')+'\n';
+  for(let k=0;k<=N;k++){h+=`<tr><th>${k}</th>`+P[k].map((v,n)=>`<td${k===S.k&&n===S.n?' class="hl"':''}>${v||''}</td>`).join('')+'</tr>';csv+=k+','+P[k].join(',')+'\n';}
+  $('dP').innerHTML=h+'</table>';
+  let he='<table><tr><th>k \\ n</th>';for(let n=0;n<=maxS;n++)he+=`<th>${n}</th>`;he+='</tr>';csv+=`\nTransfer edges E for N=${N} (-1 = disconnected)\nk,`+[...Array(maxS+1).keys()].join(',')+'\n';
+  let allOk=true,levelOk=true;
+  for(let k=1;k<N;k++){he+=`<tr><th>${k}</th>`;const row=[];for(let n=0;n<=maxS;n++){const nodes=levelSets(N,k,n);if(!nodes.length){he+='<td></td>';row.push('');continue;}
+      const E=transferEdges(nodes,N),cc=components(nodes.length,E);if(cc>1)allOk=false;
+      const us=nodes.map(t=>new Set(ups(t,N).map(key)));let lvE=0;for(let i=0;i<nodes.length;i++)for(let j=i+1;j<nodes.length;j++)if([...us[i]].some(x=>us[j].has(x)))lvE++;if(lvE!==E.length)levelOk=false;
+      he+=`<td${cc>1?' class="hl"':''}>${E.length}</td>`;row.push(cc>1?-1:E.length);}
+    he+='</tr>';csv+=k+','+row.join(',')+'\n';}
+  $('dE').innerHTML=he+'</table>';
+  let hv='<table><tr><th>n</th>',rv='<tr><th>V</th>',re='<tr><th>E</th>',rf='<tr><th>F</th>';csv+=`\nT_3(n) for N=${N}\nn,V,E,F\n`;
+  if(N>=3){for(let n=6;n<=Mk(N,3);n++){const nodes=levelSets(N,3,n),E=transferEdges(nodes,N),cc=components(nodes.length,E),F=E.length-nodes.length+1+cc;hv+=`<th>${n}</th>`;rv+=`<td>${nodes.length}</td>`;re+=`<td>${E.length}</td>`;rf+=`<td>${F}</td>`;csv+=`${n},${nodes.length},${E.length},${F}\n`;}}
+  $('dVEF').innerHTML=hv+'</tr>'+rv+'</tr>'+re+'</tr>'+rf+'</tr></table>';
+  let hs='<table><tr><th>k</th><th>largest P_k(n)</th><th>at n</th></tr>';csv+='\nLargest level\nk,max,n\n';
+  for(let k=0;k<=N;k++){const m=Math.max(...P[k]);const at=P[k].map((v,n)=>v===m?n:null).filter(x=>x!==null);hs+=`<tr><td>${k}</td><td>${m}</td><td>${at.join(', ')}</td></tr>`;csv+=`${k},${m},${at.join(' ')}\n`;}
+  $('dS').innerHTML=hs+'</table>'+`<p class="note">Connectivity for N = ${N}: ${allOk?'every T_k(n) is connected':'some T_k(n) is disconnected (red cells)'}. Level-graph check (edges of T_k(n) = pairs sharing an upper cover): ${levelOk?'matches for every k, n':'MISMATCH found'}.</p>`;
+  CSV=csv;
+}
+$('dCsv').addEventListener('click',()=>{navigator.clipboard.writeText(CSV).then(()=>{$('dMsg').textContent='Copied.';},()=>{$('dMsg').textContent='Clipboard blocked; select the tables instead.';});});
+
+
+/* ---------- the lemon M(N) ---------- */
+const M={yaw:0.6,pitch:0.25,spin:false,slice:-1,hover:-1,N:0,nodes:[],E:[],P:[],W:0,H:0};
+const mcv=$('mCv'),mctx=mcv.getContext('2d');
+const c0=[55,138,221],c1=[216,90,48];
+function kcol(k,N){const f=N?k/N:0;return`rgb(${c0.map((c,i)=>Math.round(c+(c1[i]-c)*f)).join(',')})`;}
+function buildLemon(N){
+  const nodes=[],idx=new Map();
+  for(let m=0;m<(1<<N);m++){const t=[];for(let d=1;d<=N;d++)if(m>>(d-1)&1)t.push(d);nodes.push({t,m,k:t.length,n:sum(t)});}
+  const groups=new Map();nodes.forEach(v=>{const g=v.k+','+v.n;if(!groups.has(g))groups.set(g,[]);groups.get(g).push(v);});
+  const top=N*(N+1)/2;
+  groups.forEach(arr=>{arr.sort((a,b)=>key(a.t)<key(b.t)?-1:1);arr.forEach((v,i)=>{v.x=(v.k-N/2)*0.95;v.y=(v.n-top/2)*(9/Math.max(top,1));v.z=(i-(arr.length-1)/2)*0.34;});});
+  nodes.forEach((v,i)=>idx.set(v.m,i));
+  const E=[];nodes.forEach((v,i)=>{v.t.forEach(d=>{const nx=d+1;if(nx<=N&&!(v.m>>(nx-1)&1))E.push([i,idx.get(v.m^(1<<(d-1))^(1<<(nx-1))),0]);});if(!(v.m&1))E.push([i,idx.get(v.m|1),1]);});
+  Object.assign(M,{N,nodes,E,idx});
+  $('mGrad').style.background=`linear-gradient(90deg,${kcol(0,N)},${kcol(N,N)})`;
+}
+function mproj(v){const cy=Math.cos(M.yaw),sy=Math.sin(M.yaw),cp=Math.cos(M.pitch),sp=Math.sin(M.pitch);
+  const x=v.x*cy+v.z*sy,z=-v.x*sy+v.z*cy,y=v.y,y2=y*cp-z*sp,z2=y*sp+z*cp;const s=Math.min(M.W,M.H)/(10+M.N*0.35),pf=12/(12+z2);return[M.W/2+x*s*pf,M.H/2-y2*s*pf,z2];}
+function lemonSlice(){
+  const {N,nodes,slice}=M;if(slice<0)return null;
+  const V=nodes.filter(v=>v.n===slice);
+  const upsM=v=>{const r=[];v.t.forEach(d=>{const nx=d+1;if(nx<=N&&!(v.m>>(nx-1)&1))r.push(v.m^(1<<(d-1))^(1<<(nx-1)));});if(!(v.m&1))r.push(v.m|1);return new Set(r);};
+  const U=V.map(upsM),E=[];
+  for(let i=0;i<V.length;i++)for(let j=i+1;j<V.length;j++)if([...U[i]].some(x=>U[j].has(x)))E.push([i,j]);
+  return{V,E};
+}
+function drawLemon(){
+  if(M.N!==S.N)buildLemon(S.N);
+  const r=mcv.getBoundingClientRect(),d=devicePixelRatio||1;M.W=r.width;M.H=r.height;mcv.width=M.W*d;mcv.height=M.H*d;mctx.setTransform(d,0,0,d,0,0);
+  $('mS').max=S.N*(S.N+1)/2;$('mAll').textContent=M.nodes.length;
+  const {nodes,E,slice}=M,P=M.P=nodes.map(mproj),sr=$('mR').checked,sa=$('mA').checked,c=C();
+  mctx.clearRect(0,0,M.W,M.H);
+  E.forEach(([a,b,t])=>{if(t===0&&!sr||t===1&&!sa)return;const on=slice<0||nodes[a].n===slice||nodes[b].n===slice;
+    mctx.strokeStyle=t===0?`rgba(128,128,128,${on?0.28:0.05})`:`rgba(29,158,117,${on?0.55:0.07})`;mctx.lineWidth=t?1:0.7;mctx.beginPath();mctx.moveTo(P[a][0],P[a][1]);mctx.lineTo(P[b][0],P[b][1]);mctx.stroke();});
+  const sl=lemonSlice();
+  if(sl){const id=sl.V.map(v=>M.idx.get(v.m));mctx.strokeStyle=c.hot;mctx.lineWidth=1.6;mctx.setLineDash([4,3]);sl.E.forEach(([a,b])=>{const p=P[id[a]],q=P[id[b]];mctx.beginPath();mctx.moveTo(p[0],p[1]);mctx.lineTo(q[0],q[1]);mctx.stroke();});mctx.setLineDash([]);}
+  nodes.map((v,i)=>i).sort((a,b)=>P[b][2]-P[a][2]).forEach(i=>{const v=nodes[i],on=slice<0||v.n===slice;mctx.globalAlpha=on?1:0.13;mctx.fillStyle=kcol(v.k,M.N);mctx.beginPath();mctx.arc(P[i][0],P[i][1],i===M.hover?5.5:(slice===v.n?4.2:2.6),0,7);mctx.fill();if(i===M.hover){mctx.lineWidth=1.5;mctx.strokeStyle=c.fg;mctx.stroke();}});
+  mctx.globalAlpha=1;
+  if(sl){$('mV').textContent=sl.V.length;$('mE').textContent=sl.E.length;$('mX').textContent=sl.E.filter(([a,b])=>sl.V[a].k!==sl.V[b].k).length;$('mC').textContent=components(sl.V.length,sl.E)===1?'yes':'no';
+    $('mList').textContent=`Level ${slice} of M(${M.N}): ${sl.V.length} sets, ${sl.E.length} edges\n`+sl.E.map(([a,b])=>`{${sl.V[a].t.join(',')}} -- {${sl.V[b].t.join(',')}}${sl.V[a].k!==sl.V[b].k?'   (across k)':''}`).join('\n');}
+  else{['mV','mE','mX','mC'].forEach(id=>$(id).textContent='-');$('mList').textContent='Turn on a slice.';}
+}
+let mdrag=null;
+mcv.addEventListener('pointerdown',e=>{mdrag=[e.clientX,e.clientY];mcv.setPointerCapture(e.pointerId);mcv.style.cursor='grabbing';});
+mcv.addEventListener('pointerup',()=>{mdrag=null;mcv.style.cursor='grab';});
+mcv.addEventListener('pointermove',e=>{const r=mcv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+  if(mdrag){M.yaw+=(e.clientX-mdrag[0])*0.01;M.pitch=Math.max(-1.3,Math.min(1.3,M.pitch+(e.clientY-mdrag[1])*0.01));mdrag=[e.clientX,e.clientY];drawLemon();return;}
+  let best=-1,bd=120;M.P.forEach((p,i)=>{if(M.slice>=0&&M.nodes[i].n!==M.slice)return;const d=(p[0]-mx)**2+(p[1]-my)**2;if(d<bd){bd=d;best=i;}});
+  if(best!==M.hover){M.hover=best;if(best>=0){const v=M.nodes[best];$('mHover').textContent=`{${v.t.join(', ')||'empty'}}: k = ${v.k} digits, sum ${v.n}`;}drawLemon();}});
+$('mS').addEventListener('input',e=>{M.slice=+e.target.value;$('mSo').textContent=M.slice<0?'off':M.slice;drawLemon();});
+['mR','mA'].forEach(id=>$(id).addEventListener('change',drawLemon));
+$('mSpin').addEventListener('click',()=>{M.spin=!M.spin;$('mSpin').textContent=M.spin?'Stop':'Auto-rotate';const loop=()=>{if(!M.spin||S.view!=='lemon')return;M.yaw+=0.008;drawLemon();requestAnimationFrame(loop);};loop();});
+$('mPng').addEventListener('click',()=>{const o=document.createElement('canvas');o.width=mcv.width;o.height=mcv.height;const x=o.getContext('2d');x.fillStyle=C().bg;x.fillRect(0,0,o.width,o.height);x.drawImage(mcv,0,0);const a=document.createElement('a');a.href=o.toDataURL('image/png');a.download=`kakuro_lemon_M${S.N}.png`;a.click();});
+window.addEventListener('resize',()=>{if(S.view==='lemon')drawLemon();});
+
+/* ---------- wiring ---------- */
+function syncRanges(){
+  const N=+$('N').value;$('No').textContent=N;S.N=N;
+  $('k').max=N-1;if(+$('k').value>N-1)$('k').value=N-1;S.k=+$('k').value;$('ko').textContent=S.k;
+  const lo=mk(S.k),hi=Mk(N,S.k);$('n').min=lo;$('n').max=hi;if(S.n<lo||S.n>hi)S.n=Math.round((lo+hi)/2);$('n').value=S.n;$('no').textContent=S.n;
+}
+function render(){syncRanges();if(S.view==='transfer')drawTransfer();else if(S.view==='lattice')drawLattice();else if(S.view==='young')drawYoung();else if(S.view==='lemon')drawLemon();else drawData();}
+$('N').addEventListener('input',()=>{S.sel=null;M.slice=-1;$('mS').value=-1;$('mSo').textContent='off';render();});
+$('k').addEventListener('input',()=>{S.sel=null;S.n=-1;render();});
+$('n').addEventListener('input',()=>{S.n=+$('n').value;render();});
+['tLattice','tMoves','tTuple','tPhi','lCurves','lPhi'].forEach(id=>$(id).addEventListener('change',render));
+$('tRelax').addEventListener('click',()=>{S.seed=(S.seed*48271)%2147483647||1;render();});
+['yTop','yA','yB'].forEach(id=>$(id).addEventListener('input',()=>{$('yTopo').textContent=$('yTop').value;render();}));
+$('yKak').addEventListener('click',()=>{$('yA').value=Math.min(S.k,7);$('yB').value=Math.min(S.N-S.k,7);$('yTop').value=Math.min(7,Math.max(2,S.k*(S.N-S.k)));$('yTopo').textContent=$('yTop').value;render();});
+document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));S.view=b.dataset.v;render();}));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',render);
+render();
+</script>
+</body>
+</html>
